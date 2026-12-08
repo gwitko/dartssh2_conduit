@@ -38,6 +38,14 @@ typedef SSHHostkeyVerifyHandler = FutureOr<bool> Function(
   Uint8List fingerprint,
 );
 
+/// Function called when host key is received, with the negotiated host key
+/// algorithm [type] and the raw [hostKey] blob (a certificate for the
+/// `*-cert-v01@openssh.com` algorithms).
+typedef SSHHostkeyBlobVerifyHandler = FutureOr<bool> Function(
+  String type,
+  Uint8List hostKey,
+);
+
 typedef SSHTransportReadyHandler = void Function();
 
 typedef SSHPacketHandler = void Function(Uint8List payload);
@@ -67,6 +75,9 @@ class SSHTransport {
   /// Function called when the hostkey has been received. Returns true if the
   /// hostkey is valid, false to reject key and disconnect.
   final SSHHostkeyVerifyHandler? onVerifyHostKey;
+
+  /// Like [onVerifyHostKey], with the whole host key. Takes precedence.
+  final SSHHostkeyBlobVerifyHandler? onVerifyHostKeyBlob;
 
   /// Function called when the transport is ready to send data.
   final SSHTransportReadyHandler? onReady;
@@ -100,6 +111,7 @@ class SSHTransport {
     this.printTrace,
     this.algorithms = const SSHAlgorithms(),
     this.onVerifyHostKey,
+    this.onVerifyHostKeyBlob,
     this.onReady,
     this.onPacket,
     this.disableHostkeyVerification = false,
@@ -941,6 +953,23 @@ class SSHTransport {
     required Uint8List signatureBytes,
     required Uint8List exchangeHash,
   }) {
+    final hostkeyType = _hostkeyType;
+    if (hostkeyType != null && hostkeyType.isCertificate) {
+      final certificate = SSHCertificate.decode(keyBytes);
+      final expected = SSHCertificate.plainType(hostkeyType.name);
+      final keyType = SSHHostKey.getType(certificate.publicKey);
+      final signatureType = SSHSignature.getType(signatureBytes);
+      // rsa-sha2-*-cert carries an ssh-rsa key signing with rsa-sha2-*.
+      final matches = keyType == SSHRsaPublicKey.type
+          ? signatureType == expected
+          : keyType == expected;
+      if (!matches) return false;
+      return verifySSHSignature(
+        publicKey: certificate.publicKey,
+        signature: signatureBytes,
+        message: exchangeHash,
+      );
+    }
     switch (_hostkeyType) {
       case SSHHostkeyType.ed25519:
         final publicKey = SSHEd25519PublicKey.decode(keyBytes);
@@ -1285,9 +1314,11 @@ class SSHTransport {
       return;
     }
 
-    final userVerified = onVerifyHostKey != null
-        ? onVerifyHostKey!(_hostkeyType!.name, fingerprint)
-        : true;
+    final userVerified = onVerifyHostKeyBlob != null
+        ? onVerifyHostKeyBlob!(_hostkeyType!.name, hostkey)
+        : onVerifyHostKey != null
+            ? onVerifyHostKey!(_hostkeyType!.name, fingerprint)
+            : true;
 
     Future.value(userVerified).then(
       (verified) {

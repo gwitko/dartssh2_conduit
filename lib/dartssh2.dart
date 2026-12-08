@@ -10,6 +10,7 @@ export 'src/ssh_session.dart';
 export 'src/ssh_signal.dart';
 export 'src/ssh_transport.dart';
 
+export 'src/hostkey/hostkey_cert.dart';
 export 'src/hostkey/hostkey_sk.dart';
 
 export 'src/socket/ssh_socket.dart';

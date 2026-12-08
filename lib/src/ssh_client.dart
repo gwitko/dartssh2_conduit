@@ -144,6 +144,11 @@ class SSHClient {
   /// null, the host key is accepted automatically.
   final SSHHostkeyVerifyHandler? onVerifyHostKey;
 
+  /// Like [onVerifyHostKey], with the whole host key blob (a certificate
+  /// when a `*-cert-v01@openssh.com` algorithm was negotiated). Takes
+  /// precedence over [onVerifyHostKey].
+  final SSHHostkeyBlobVerifyHandler? onVerifyHostKeyBlob;
+
   /// List of key pairs to use for authentication. Set this field to enable
   /// authentication with public key.
   final List<SSHKeyPair>? identities;
@@ -208,6 +213,7 @@ class SSHClient {
     this.printTrace,
     this.algorithms = const SSHAlgorithms(),
     this.onVerifyHostKey,
+    this.onVerifyHostKeyBlob,
     this.identities,
     this.onPasswordRequest,
     this.onChangePasswordRequest,
@@ -227,6 +233,7 @@ class SSHClient {
       printTrace: printTrace,
       algorithms: algorithms,
       onVerifyHostKey: onVerifyHostKey,
+      onVerifyHostKeyBlob: onVerifyHostKeyBlob,
       onReady: _handleTransportReady,
       onPacket: _handlePacket,
       disableHostkeyVerification: disableHostkeyVerification,
