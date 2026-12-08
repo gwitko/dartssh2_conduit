@@ -40,7 +40,7 @@ abstract class SSHKexUtils {
     required Uint8List hostKey,
     required Uint8List clientPublicKey,
     required Uint8List serverPublicKey,
-    required BigInt sharedSecret,
+    required SSHSharedSecret sharedSecret,
   }) {
     final writer = SSHMessageWriter();
     writer.writeUtf8(clientVersion);
@@ -59,7 +59,7 @@ abstract class SSHKexUtils {
 
     writer.writeString(clientPublicKey);
     writer.writeString(serverPublicKey);
-    writer.writeMpint(sharedSecret);
+    sharedSecret.writeTo(writer);
 
     final message = writer.takeBytes();
     digest.update(message, 0, message.length);
@@ -71,7 +71,7 @@ abstract class SSHKexUtils {
   /// Derive various keys from the exchange hash.
   static Uint8List deriveKey({
     required Digest digest,
-    required BigInt sharedSecret,
+    required SSHSharedSecret sharedSecret,
     required Uint8List exchangeHash,
     required SSHDeriveKeyType keyType,
     required Uint8List sessionId,
@@ -81,7 +81,7 @@ abstract class SSHKexUtils {
 
     while (result.length < keySize) {
       final writer = SSHMessageWriter();
-      writer.writeMpint(sharedSecret);
+      sharedSecret.writeTo(writer);
       writer.writeBytes(exchangeHash);
       if (result.isEmpty) {
         writer.writeUint8(keyType.magicChar);
@@ -99,6 +99,31 @@ abstract class SSHKexUtils {
     }
 
     return Uint8List.sublistView(result.takeBytes(), 0, keySize);
+  }
+}
+
+/// The key exchange's shared secret K. Classical exchanges produce a number,
+/// encoded as an mpint; hybrid post-quantum ones produce a hash, encoded as a
+/// string.
+class SSHSharedSecret {
+  SSHSharedSecret.mpint(BigInt value)
+      : _mpint = value,
+        _string = null;
+
+  SSHSharedSecret.string(Uint8List value)
+      : _mpint = null,
+        _string = value;
+
+  final BigInt? _mpint;
+  final Uint8List? _string;
+
+  void writeTo(SSHMessageWriter writer) {
+    final mpint = _mpint;
+    if (mpint != null) {
+      writer.writeMpint(mpint);
+    } else {
+      writer.writeString(_string!);
+    }
   }
 }
 

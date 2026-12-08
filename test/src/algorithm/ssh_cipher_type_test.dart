@@ -105,6 +105,7 @@ void main() {
     expect(
         algorithms.kex,
         equals([
+          SSHKexType.mlkem768x25519,
           SSHKexType.x25519,
           SSHKexType.nistp521,
           SSHKexType.nistp384,

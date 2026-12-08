@@ -7,6 +7,7 @@ import 'package:dartssh2/src/hostkey/hostkey_ecdsa.dart';
 import 'package:dartssh2/src/hostkey/hostkey_rsa.dart';
 import 'package:dartssh2/src/kex/kex_dh.dart';
 import 'package:dartssh2/src/kex/kex_nist.dart';
+import 'package:dartssh2/src/kex/kex_mlkem768x25519.dart';
 import 'package:dartssh2/src/kex/kex_x25519.dart';
 import 'package:dartssh2/src/message/msg_userauth.dart';
 import 'package:dartssh2/src/ssh_algorithm.dart';
@@ -173,7 +174,7 @@ class SSHTransport {
 
   /// Shared secret derived from the key exchange process. Kept to derive the
   /// cipher IV, cipher key and MAC key.
-  BigInt? _sharedSecret;
+  SSHSharedSecret? _sharedSecret;
 
   /// A [BlockCipher] to encrypt data sent to the other side.
   BlockCipher? _encryptCipher;
@@ -1010,6 +1011,9 @@ class SSHTransport {
       message = SSH_Message_KexDH_Init(e: kex.e);
     } else if (kex is SSHKexECDH) {
       message = SSH_Message_KexECDH_Init(kex.publicKey);
+    } else if (kex is SSHKexHybrid) {
+      // SSH_MSG_KEX_HYBRID_INIT has the same layout as KEX_ECDH_INIT.
+      message = SSH_Message_KexECDH_Init(kex.publicKey);
     } else {
       throw StateError('No key exchange algorithm negotiated');
     }
@@ -1149,6 +1153,9 @@ class SSHTransport {
     printDebug?.call('SSHTransport._serverMacType: $_serverMacType');
 
     switch (_kexType) {
+      case SSHKexType.mlkem768x25519:
+        _kex = SSHKexMlKem768X25519();
+        break;
       case SSHKexType.x25519:
         _kex = SSHKexX25519();
         break;
@@ -1207,7 +1214,7 @@ class SSHTransport {
     late Uint8List hostSignature;
     late Uint8List serverKexKey;
     late Uint8List clientKexKey;
-    late BigInt sharedSecret;
+    late SSHSharedSecret sharedSecret;
 
     if (kex is SSHKexDH) {
       final message = kexType.isGroupExchange
@@ -1218,7 +1225,7 @@ class SSHTransport {
       hostSignature = message.signature;
       serverKexKey = encodeBigInt(message.f);
       clientKexKey = encodeBigInt(kex.e);
-      sharedSecret = kex.computeSecret(message.f);
+      sharedSecret = SSHSharedSecret.mpint(kex.computeSecret(message.f));
     } else if (kex is SSHKexECDH) {
       final message = SSH_Message_KexECDH_Reply.decode(payload);
       printTrace?.call('<- $socket: $message');
@@ -1226,7 +1233,20 @@ class SSHTransport {
       hostSignature = message.signature;
       serverKexKey = message.ecdhPublicKey;
       clientKexKey = kex.publicKey;
-      sharedSecret = kex.computeSecret(message.ecdhPublicKey);
+      sharedSecret = SSHSharedSecret.mpint(
+        kex.computeSecret(message.ecdhPublicKey),
+      );
+    } else if (kex is SSHKexHybrid) {
+      // SSH_MSG_KEX_HYBRID_REPLY has the same layout as KEX_ECDH_REPLY.
+      final message = SSH_Message_KexECDH_Reply.decode(payload);
+      printTrace?.call('<- $socket: $message');
+      hostkey = message.hostPublicKey;
+      hostSignature = message.signature;
+      serverKexKey = message.ecdhPublicKey;
+      clientKexKey = kex.publicKey;
+      sharedSecret = SSHSharedSecret.string(
+        kex.computeSecret(message.ecdhPublicKey),
+      );
     } else {
       throw UnimplementedError('$kex');
     }
