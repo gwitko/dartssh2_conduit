@@ -102,7 +102,9 @@ class SftpVersionPacket implements SftpPacket {
     final extensions = <String, String>{};
     while (!reader.isDone) {
       final name = reader.readUtf8();
-      final value = reader.readUtf8();
+      // Extension data is opaque bytes; unknown binary extensions must not
+      // prevent version negotiation. Existing ASCII extension values stay intact.
+      final value = reader.readUtf8(allowMalformed: true);
       extensions[name] = value;
     }
     return SftpVersionPacket(version, extensions);
