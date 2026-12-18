@@ -764,8 +764,27 @@ class SSHTransport {
 
     final paddingLength = plaintext[0];
     final payloadLength = packetLength - paddingLength - 1;
-    _verifyPacketPadding(payloadLength, paddingLength);
+    _verifyAeadPacketPadding(packetLength, paddingLength, cipherType);
     return Uint8List.sublistView(plaintext, 1, 1 + payloadLength);
+  }
+
+  /// With an AEAD cipher the packet length is sent in the clear and is not
+  /// part of the alignment: the padding length byte, payload and padding fill
+  /// whole cipher blocks (RFC 5647 section 7.2, OpenSSH PROTOCOL). The
+  /// non-AEAD rule counts the length field too and rejects valid packets.
+  void _verifyAeadPacketPadding(
+    int packetLength,
+    int paddingLength,
+    SSHCipherType cipherType,
+  ) {
+    if (paddingLength < 4 ||
+        paddingLength >= packetLength ||
+        packetLength % cipherType.blockSize != 0) {
+      throw SSHPacketError(
+        'Invalid padding length: $paddingLength '
+        '(packet length $packetLength)',
+      );
+    }
   }
 
   /// Validates that the parsed packet length is within acceptable bounds.

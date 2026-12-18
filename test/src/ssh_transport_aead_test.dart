@@ -89,6 +89,51 @@ void main() {
       receiver.close();
     });
 
+    test('accepts AES-GCM packets of every payload length', () async {
+      // The packet length is not part of the AEAD alignment (RFC 5647,
+      // OpenSSH PROTOCOL), so OpenSSH pads some payloads with fewer bytes
+      // than the non-AEAD rule expects, e.g. 4 for an 11 byte payload.
+      final key = Uint8List(16);
+      final iv = Uint8List(12);
+      final senderSocket = _CaptureSSHSocket();
+      final sender = SSHTransport(
+        senderSocket,
+        algorithms: const SSHAlgorithms(cipher: [SSHCipherType.aes128gcm]),
+      );
+      setPrivate(sender, '_clientCipherType', SSHCipherType.aes128gcm);
+      setPrivate(sender, '_localCipherKey', key);
+      setPrivate(sender, '_localIV', iv);
+      setPrivate(sender, '_kexInProgress', false);
+      setSequenceValue(sender, '_localPacketSN', 0);
+
+      final receiverSocket = _CaptureSSHSocket();
+      final received = <Uint8List>[];
+      final receiver = SSHTransport(
+        receiverSocket,
+        algorithms: const SSHAlgorithms(cipher: [SSHCipherType.aes128gcm]),
+        onPacket: received.add,
+      );
+      setPrivate(receiver, '_remoteVersion', 'SSH-2.0-test');
+      setPrivate(receiver, '_serverCipherType', SSHCipherType.aes128gcm);
+      setPrivate(receiver, '_remoteCipherKey', key);
+      setPrivate(receiver, '_remoteIV', iv);
+      setSequenceValue(receiver, '_remotePacketSN', 0);
+
+      final payloads = [
+        for (var length = 1; length <= 48; length++)
+          Uint8List.fromList([250, ...List.filled(length - 1, length)]),
+      ];
+      for (final payload in payloads) {
+        sender.sendPacket(payload);
+        receiverSocket.addIncomingBytes(senderSocket.packets.last);
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(received, payloads);
+      sender.close();
+      receiver.close();
+    });
+
     test('reports AEAD authentication failure when packet is tampered',
         () async {
       final key = Uint8List(16);
@@ -195,7 +240,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(1)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(1)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 1)));
       setPrivate(
@@ -221,7 +267,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(1)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(1)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 3)));
       setPrivate(
@@ -247,7 +294,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(5)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(5)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 6)));
       setPrivate(
@@ -268,7 +316,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(8)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(8)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 9)));
       setPrivate(transport, '_sessionId',
@@ -366,7 +415,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(11)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(11)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 12)));
       setPrivate(transport, '_sessionId',
@@ -387,7 +437,8 @@ void main() {
       final transport = SSHTransport(socket);
 
       setPrivate(transport, '_kexType', SSHKexType.x25519);
-      setPrivate(transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(14)));
+      setPrivate(
+          transport, '_sharedSecret', SSHSharedSecret.mpint(BigInt.from(14)));
       setPrivate(transport, '_exchangeHash',
           Uint8List.fromList(List<int>.filled(32, 15)));
       setPrivate(transport, '_sessionId',
